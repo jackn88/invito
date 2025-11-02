@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Invito di Compleanno — Mini Gioco 1min</title>
+  <style>
+    :root{--bg:#7ec0ff;--ground:#3b5;--player:#e33}
+    html,body{height:100%;margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial}
+    body{background:linear-gradient(#9be,#6ad);display:flex;align-items:center;justify-content:center}
+    .wrap{width:100%;max-width:760px;margin:18px;padding:18px;background:rgba(255,255,255,0.03);backdrop-filter: blur(6px);border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,0.12)}
+    header{display:flex;gap:12px;align-items:center;margin-bottom:10px}
+    h1{font-size:18px;margin:0;color:#fff}
+    p{margin:0;color:#f0f8ff;opacity:.9}
+
+    /* game area */
+    .game{position:relative;overflow:hidden;border-radius:8px;background:linear-gradient(#a6eaff,#4db6ff);height:420px}
+    .sky{position:absolute;inset:0}
+    .ground{position:absolute;left:0;right:0;bottom:0;height:92px;background:linear-gradient(#2d8,#296);display:flex;align-items:flex-end;padding-left:14px}
+    .tile{width:50px;height:50px;margin-right:8px;background:rgba(255,255,255,0.05);border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:26px}
+
+    /* player */
+    .player{position:absolute;left:64px;bottom:92px;width:58px;height:58px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:34px}
+    .hud{position:absolute;left:10px;top:10px;color:#033;font-weight:700;background:rgba(255,255,255,0.85);padding:6px 8px;border-radius:8px}
+    .hud .time{display:block}
+    .controls{display:flex;gap:10px;align-items:center;margin-top:12px}
+    .btn{padding:8px 12px;border-radius:8px;background:rgba(255,255,255,0.9);border:0;font-weight:700}
+    .link-area{display:flex;gap:8px;margin-top:12px;align-items:center}
+    .invite-text{flex:1;padding:8px;border-radius:8px;background:rgba(255,255,255,0.06);color:#fff}
+
+    footer{margin-top:12px;color:#fff;opacity:.9;font-size:13px}
+    @media (max-width:520px){.game{height:360px}.player{left:18px}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div style="font-size:34px">🍄</div>
+      <div>
+        <h1>Party Runner — Gioco invito (1 minuto)</h1>
+        <p>Raccogli più monete possibile in 60 secondi! Alla fine apparirà l'invito da condividere via WhatsApp.</p>
+      </div>
+    </header>
+
+    <div class="game" id="game">
+      <div class="sky" id="sky"></div>
+      <div class="hud" id="hud">Tempo: <span class="time">60</span>s · Punteggio: <span id="score">0</span></div>
+      <div class="player" id="player">🧑‍🚀</div>
+      <div class="ground" id="ground"></div>
+    </div>
+
+    <div class="controls">
+      <button class="btn" id="startBtn">Avvia Gioco (1 min)</button>
+      <button class="btn" id="jumpBtn">Salta</button>
+      <button class="btn" id="leftBtn">◀</button>
+      <button class="btn" id="rightBtn">▶</button>
+    </div>
+
+    <div class="link-area">
+      <div class="invite-text" id="invitePreview">Invito: (parte dopo il gioco)</div>
+      <button class="btn" id="copyBtn">Copia testo</button>
+      <a class="btn" id="waOpen" href="#" target="_blank" rel="noopener">Apri WhatsApp</a>
+    </div>
+
+    <footer>Consigli: usa i pulsanti o tocca lo schermo. Funziona su mobile — condividi il link su WhatsApp.</footer>
+  </div>
+
+<script>
+(() => {
+  const game = document.getElementById('game');
+  const ground = document.getElementById('ground');
+  const player = document.getElementById('player');
+  const hudTime = document.querySelector('.hud .time');
+  const scoreEl = document.getElementById('score');
+  const startBtn = document.getElementById('startBtn');
+  const jumpBtn = document.getElementById('jumpBtn');
+  const leftBtn = document.getElementById('leftBtn');
+  const rightBtn = document.getElementById('rightBtn');
+  const invitePreview = document.getElementById('invitePreview');
+  const copyBtn = document.getElementById('copyBtn');
+  const waOpen = document.getElementById('waOpen');
+
+  let interval = null;
+  let timer = 60;
+  let score = 0;
+  let vy = 0; // velocity y
+  let onGround = true;
+  let px = 64; // player x
+  let coins = [];
+  let running = false;
+
+  function spawnCoin() {
+    const el = document.createElement('div');
+    el.className = 'tile';
+    el.style.position = 'absolute';
+    el.style.bottom = (92 + Math.random()*160) + 'px';
+    el.style.left = (Math.random()*(game.clientWidth-80) + 80) + 'px';
+    el.textContent = '🪙';
+    el.dataset.collected = '0';
+    game.appendChild(el);
+    coins.push(el);
+    // auto remove after 20s
+    setTimeout(()=>{ if (el.parentNode) el.remove(); coins = coins.filter(c=>c!==el)},20000);
+  }
+
+  function reset() {
+    timer=60; score=0; hudTime.textContent=timer; scoreEl.textContent=score; px=64; player.style.left=px+'px'; player.style.bottom='92px'; vy=0; onGround=true;
+    coins.forEach(c=>c.remove()); coins=[];
+  }
+
+  function startGame(){
+    if(running) return;
+    running=true;
+    reset();
+    invitePreview.textContent = 'Gioco in corso... raccogli le monete!';
+    interval = setInterval(()=>{
+      timer -= 1; hudTime.textContent = timer; if(timer%5===0) spawnCoin();
+      if(timer<=0) endGame();
+    },1000);
+    // spawn some initial coins
+    for(let i=0;i<5;i++) spawnCoin();
+    requestAnimationFrame(loop);
+  }
+
+  function endGame(){
+    running=false; clearInterval(interval);
+    // show invite with score
+    const party = {
+      name: 'Michele',
+      date: '23 Novembre',
+      time: '18:30',
+      place: 'Giusylandia',
+      rsvp: '3203064042'
+    };
+    const text = `Sei invitato alla festa di ${party.name}!\nQuando: ${party.date} alle ${party.time}\nDove: ${party.place}\nRSVP: ${party.rsvp}\nHo totalizzato ${score} monete nel gioco: vieni a festeggiare con noi!`;
+    invitePreview.textContent = text;
+    waOpen.href = 'https://wa.me/?text=' + encodeURIComponent(text);
+  }
+
+  function loop(){
+    // physics for jump
+    if(!onGround){ vy -= 1.6; let newBottom = parseFloat(player.style.bottom) + vy; if(newBottom<=92){ newBottom=92; vy=0; onGround=true } player.style.bottom = newBottom + 'px'}
+    // check collisions with coins
+    const pr = player.getBoundingClientRect();
+    coins.forEach(c=>{
+      if(c.dataset.collected==='1') return;
+      const cr = c.getBoundingClientRect();
+      const overlap = !(pr.right < cr.left || pr.left > cr.right || pr.bottom < cr.top || pr.top > cr.bottom);
+      if(overlap){ c.dataset.collected='1'; c.remove(); score += 1; scoreEl.textContent = score; }
+    });
+    if(running) requestAnimationFrame(loop);
+  }
+
+  // controls
+  jumpBtn.addEventListener('click', ()=>{ if(onGround){ vy=22; onGround=false } });
+  leftBtn.addEventListener('click', ()=>{ px = Math.max(14, px-48); player.style.left = px+'px'});
+  rightBtn.addEventListener('click', ()=>{ px = Math.min(game.clientWidth-80, px+48); player.style.left = px+'px'});
+  startBtn.addEventListener('click', startGame);
+
+  // keyboard
+  window.addEventListener('keydown', (e)=>{
+    if(e.key===' '|| e.key==='ArrowUp') { e.preventDefault(); if(onGround){ vy=22; onGround=false } }
+    if(e.key==='ArrowLeft') { px = Math.max(14, px-28); player.style.left = px+'px' }
+    if(e.key==='ArrowRight') { px = Math.min(game.clientWidth-80, px+28); player.style.left = px+'px' }
+  });
+
+  // touch: tap to jump
+  game.addEventListener('pointerdown', (ev)=>{ if(!running) startGame(); if(onGround){ vy=22; onGround=false } });
+
+  // copy invite text
+  copyBtn.addEventListener('click', ()=>{
+    const t = invitePreview.textContent;
+    navigator.clipboard.writeText(t).then(()=>{ alert('Testo dell\'invito copiato negli appunti!') }).catch(()=>{ alert('Copia non riuscita — seleziona e copia manualmente.') })
+  });
+
+  // responsive coin spawn
+  window.addEventListener('resize', ()=>{ /* no-op */ });
+
+})();
+</script>
+</body>
+</html>
